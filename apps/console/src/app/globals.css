@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Ruwa brand: Dark Orange (#FF8C00) and Dark Green (#006400).
+ * Each mode picks its own steps so text and marks keep their contrast.
+ */
+:root {
+  --bg: #f5f6f2;
+  --surface: #ffffff;
+  --surface-2: #f0f2ec;
+  --line: #e1e5dc;
+  --ink: #15201a;
+  --muted: #5a665e;
+  --brand: #ff8c00;          /* Dark Orange: fills, buttons */
+  --brand-ink: #b35900;      /* orange text on light surfaces (4.9:1) */
+  --on-brand: #1c1100;
+  --forest: #006400;         /* Dark Green */
+  --forest-ink: #006400;
+  --forest-soft: #e3f1e3;
+  --brand-soft: #fff0dc;
+  --sidebar: #063b17;
+  --sidebar-ink: #e8f3ea;
+  --sidebar-muted: #9fc3a8;
+  --chart-green: #1f7a3a;
+  --chart-orange: #c2560c;
+  --good: #1f7a3a;
+  --warn: #a15c00;
+  --bad: #b42318;
+  --bad-soft: #fde8e6;
+  --warn-soft: #fff3dc;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0c100d;
+  --surface: #141a16;
+  --surface-2: #1b231d;
+  --line: #27322a;
+  --ink: #e7ede8;
+  --muted: #9aa89f;
+  --brand: #ff8c00;
+  --brand-ink: #ffa733;
+  --on-brand: #1c1100;
+  --forest: #006400;
+  --forest-ink: #5cc277;
+  --forest-soft: #12301b;
+  --brand-soft: #33220a;
+  --sidebar: #08160c;
+  --sidebar-ink: #e3efe6;
+  --sidebar-muted: #86a891;
+  --chart-green: #3fa65b;
+  --chart-orange: #ff8c00;
+  --good: #5cc277;
+  --warn: #ffb547;
+  --bad: #ff7b6e;
+  --bad-soft: #3a1714;
+  --warn-soft: #33250c;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-on-brand: var(--on-brand);
+  --color-forest: var(--forest);
+  --color-forest-ink: var(--forest-ink);
+  --color-forest-soft: var(--forest-soft);
+  --color-brand-soft: var(--brand-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-ink: var(--sidebar-ink);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,12 @@
+name: ruwa_api
+description: Typed client for the Ruwa customer API, plus an offline demo implementation.
+publish_to: none
+version: 0.1.0
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+dependencies:
+  http: any
+  ruwa_money: any
+dev_dependencies:
+  test: any

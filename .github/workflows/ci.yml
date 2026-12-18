@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API and ledger
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ruwa
+          POSTGRES_PASSWORD: ruwa
+          POSTGRES_DB: ruwa_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ruwa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://ruwa:ruwa@localhost:5432/ruwa_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm --filter @ruwa/api --filter @ruwa/money typecheck
+      - name: Test
+        run: pnpm --filter @ruwa/api --filter @ruwa/money test
+      - name: Build
+        run: pnpm --filter @ruwa/api build
+
+  console:
+    name: Staff console
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ruwa/console build
+
+  dart:
+    name: Flutter app and Dart packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyze
+        run: |
+          for dir in packages/dart/ruwa_money packages/dart/ruwa_api packages/dart/ruwa_ui apps/mobile; do
+            (cd "$dir" && flutter analyze --fatal-infos)
+          done
+      - name: Test
+        run: |
+          (cd packages/dart/ruwa_money && dart test)
+          (cd packages/dart/ruwa_api && dart test)
+          (cd apps/mobile && flutter test)

@@ -1,0 +1,10 @@
+# Dart pub workspace: one lockfile for the Flutter app and the shared Dart packages.
+name: ruwa_workspace
+publish_to: none
+environment:
+  sdk: ^3.14.0
+workspace:
+  - apps/mobile
+  - packages/dart/ruwa_money
+  - packages/dart/ruwa_api
+  - packages/dart/ruwa_ui
