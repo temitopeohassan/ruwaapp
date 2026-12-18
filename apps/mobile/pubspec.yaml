@@ -1,0 +1,29 @@
+name: ruwa
+description: "Ruwa: everyday money in naira."
+publish_to: 'none'
+resolution: workspace
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  ruwa_money: any
+  ruwa_api: any
+  ruwa_ui: any
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.1
+  shared_preferences: ^2.5.6
+  flutter_secure_storage: ^11.2.0
+  intl: ^0.20.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

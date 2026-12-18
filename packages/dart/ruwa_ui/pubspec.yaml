@@ -1,0 +1,13 @@
+name: ruwa_ui
+description: Ruwa design system for Flutter. Dark Orange and Dark Green, light and dark themes.
+publish_to: none
+version: 0.1.0
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  ruwa_money: any

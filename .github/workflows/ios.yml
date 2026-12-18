@@ -1,0 +1,76 @@
+name: iOS IPA (unsigned, for sideloading)
+
+# Builds an unsigned .ipa. Install it with a sideloader such as AltStore,
+# Sideloadly or SideStore, which re-signs it with your own Apple ID.
+# Download it from the run's "Artifacts" section, or from the GitHub Release
+# when you push a tag like v0.1.0.
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: ['apps/mobile/**', 'packages/dart/**', 'pubspec.yaml', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['apps/mobile/**', 'packages/dart/**', 'pubspec.yaml', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Ruwa API URL baked into the app. Leave empty for the offline demo.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.3'
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Build iOS app without code signing
+        working-directory: apps/mobile
+        env:
+          API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.API_BASE_URL }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-number=${{ github.run_number }} \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Package .ipa
+        working-directory: apps/mobile
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          mkdir -p ../../dist
+          zip -qr ../../dist/Ruwa-${{ github.run_number }}-unsigned.ipa Payload
+          ls -lh ../../dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ruwa-ios-ipa
+          path: dist/*.ipa
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.ipa

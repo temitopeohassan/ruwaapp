@@ -1,0 +1,9 @@
+name: ruwa_money
+description: Money helpers shared by the Ruwa Dart packages. Amounts are integer kobo.
+publish_to: none
+version: 0.1.0
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+dev_dependencies:
+  test: any
