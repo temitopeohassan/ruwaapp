@@ -19,7 +19,8 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: ruwa
-          POSTGRES_PASSWORD: ruwa
+          # Throwaway container that only lives for this job, so no password.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: ruwa_test
         ports: ['5432:5432']
         options: >-
@@ -28,7 +29,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgres://ruwa:ruwa@localhost:5432/ruwa_test
+      TEST_DATABASE_URL: postgres://ruwa@localhost:5432/ruwa_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
