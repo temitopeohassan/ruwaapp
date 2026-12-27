@@ -121,7 +121,10 @@ describe('Twilio configuration', () => {
 
   it('starts in live mode once every partner is set', () => {
     const live = { ...keys, SANDBOX: 'false', PAYSTACK_SECRET_KEY: 'sk_live_x', RELOADLY_CLIENT_ID: 'id', RELOADLY_CLIENT_SECRET: 's' };
-    expect(buildProviders(loadConfig(live), log).sms).toBeInstanceOf(TwilioSms);
+    const providers = buildProviders(loadConfig(live), log);
+    expect(providers.sms).toBeInstanceOf(TwilioSms);
+    // Deposits and withdrawals stay off until a partner is chosen.
+    expect(providers.payments).toMatchObject({ canReceive: false, canPayOut: false });
     expect(() => buildProviders(loadConfig({ ...live, TWILIO_ACCOUNT_SID: '', TWILIO_API_KEY_SID: '', TWILIO_API_KEY_SECRET: '', TWILIO_SENDER: '' }), log)).toThrow(/Missing: Twilio/);
   });
 });

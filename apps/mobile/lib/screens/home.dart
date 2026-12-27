@@ -131,6 +131,8 @@ class BalanceCard extends ConsumerWidget {
     final hidden = ref.watch(hideBalanceProvider);
     final p = context.ruwa;
     final va = wallet.value?.virtualAccount;
+    final verified = ref.watch(meProvider).value?.isVerified ?? false;
+    final canAdd = ref.watch(configProvider).value?.enabled('funding.bank') ?? true;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
@@ -176,7 +178,13 @@ class BalanceCard extends ConsumerWidget {
                   ]),
                 )
               else
-                const Text('Verify your BVN to get an account number', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                Text(
+                    !canAdd
+                        ? 'Adding money is not available yet'
+                        : verified
+                            ? 'Your account number is being set up'
+                            : 'Verify your BVN to get an account number',
+                    style: const TextStyle(color: Colors.white70, fontSize: 13)),
               const SizedBox(height: 18),
               Row(children: [
                 Expanded(
@@ -209,11 +217,12 @@ class BalanceCard extends ConsumerWidget {
   }
 }
 
-class _VerifyBanner extends StatelessWidget {
+class _VerifyBanner extends ConsumerWidget {
   const _VerifyBanner();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final checking = ref.watch(meProvider).value?.bvnStatus == 'pending';
     return Material(
       color: context.colors.primaryContainer,
       borderRadius: BorderRadius.circular(18),
@@ -227,8 +236,8 @@ class _VerifyBanner extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Verify your BVN', style: context.text.titleSmall?.copyWith(color: context.colors.onPrimaryContainer, fontWeight: FontWeight.w700)),
-                Text('It takes a minute and unlocks adding money, transfers and bills.',
+                Text(checking ? 'Checking your BVN' : 'Verify your BVN', style: context.text.titleSmall?.copyWith(color: context.colors.onPrimaryContainer, fontWeight: FontWeight.w700)),
+                Text(checking ? 'This usually takes a few minutes.' : 'It takes a minute and unlocks transfers and bills.',
                     style: context.text.bodySmall?.copyWith(color: context.colors.onPrimaryContainer)),
               ]),
             ),
@@ -240,17 +249,18 @@ class _VerifyBanner extends StatelessWidget {
   }
 }
 
-class _QuickActions extends StatelessWidget {
+class _QuickActions extends ConsumerWidget {
   const _QuickActions();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final toBank = ref.watch(configProvider).value?.enabled('withdrawals.bank') ?? true;
     final items = [
       (Icons.phone_iphone_rounded, 'Airtime', '/bills/airtime'),
       (Icons.wifi_rounded, 'Data', '/bills/data'),
       (Icons.bolt_rounded, 'Electricity', '/bills/electricity'),
       (Icons.tv_rounded, 'Cable TV', '/bills/tv'),
-      (Icons.account_balance_rounded, 'To bank', '/send?to=bank'),
+      if (toBank) (Icons.account_balance_rounded, 'To bank', '/send?to=bank'),
     ];
     return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
       for (final (icon, label, path) in items)

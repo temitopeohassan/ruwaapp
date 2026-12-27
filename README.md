@@ -154,7 +154,8 @@ Pushing a tag like `v0.1.0` also attaches the APK and IPA to a GitHub release.
 | `CORS_ORIGINS` | `*` | Comma-separated list for the console's origin |
 | `PAYSTACK_SECRET_KEY` | none | `sk_test_…` when `SANDBOX=true`, `sk_live_…` when `false` |
 | `PAYSTACK_WEBHOOK_SECRET` | none | `whsec_…` signing secret. Without it, the older `x-paystack-signature` header is checked |
-| `PAYSTACK_PREFERRED_BANK` | `test-bank` / `wema-bank` | Bank that issues customer account numbers (sandbox / live) |
+| `PAYSTACK_DEPOSITS` | `false` | `true` also uses Paystack for account numbers and deposits |
+| `PAYSTACK_PREFERRED_BANK` | `test-bank` / `wema-bank` | With deposits on: bank that issues customer account numbers (sandbox / live) |
 | `PAYSTACK_CUSTOMER_EMAIL_DOMAIN` | `customers.ruwa.app` | Paystack needs an email per customer; Ruwa sends `<user id>@<domain>`. Use a domain you own |
 | `RELOADLY_CLIENT_ID`, `RELOADLY_CLIENT_SECRET` | none | Sandbox credentials when `SANDBOX=true`, live ones when `false` |
 | `TWILIO_ACCOUNT_SID` | none | `AC…` from the Twilio console |
@@ -167,12 +168,13 @@ The console reads `NEXT_PUBLIC_API_URL` (default `http://localhost:4000`).
 
 In sandbox mode, a partner without credentials falls back to the built-in fake, so you can connect one at a time. Set the same variables for the API and the worker.
 
-**Paystack: BVN checks, account numbers and deposits**
+**Paystack: BVN checks**
 
-- `POST /v1/kyc/bvn` also needs `bankCode` and `accountNumber` for a bank account linked to the BVN. `GET /v1/config` returns `kyc.requiresBankAccount` so the app knows to ask. Paystack does not check the date of birth.
-- The reply is `pending`. Paystack answers by webhook; the customer then moves to Tier 1, gets an account number and is notified.
-- Deposits are read back from Paystack before the wallet is credited. The customer gets the full amount and Paystack's fee is booked to `NGN:provider_fees`.
-- In the Paystack dashboard, set the webhook URL to `https://<api host>/webhooks/paystack`. Dedicated accounts must be enabled on the business.
+- `POST /v1/kyc/bvn` also needs `bankCode` and `accountNumber` for a bank account linked to the BVN. `GET /v1/config` returns `kyc.requiresBankAccount` so the app knows to ask, and `GET /v1/kyc/banks` lists the banks. Paystack does not check the date of birth.
+- The reply is `pending`. Paystack answers by webhook; the customer then moves to Tier 1 and is notified. Without an answer in 15 minutes they can try again.
+- Paystack's docs describe this check for businesses that use its dedicated account numbers. Confirm with Paystack that your business may use it for BVN checks alone.
+- With `PAYSTACK_DEPOSITS=true`, verified customers also get an account number (dedicated accounts must be enabled on the business). Deposits are read back from Paystack before the wallet is credited. The customer gets the full amount and Paystack's fee is booked to `NGN:provider_fees`.
+- In the Paystack dashboard, set the webhook URL to `https://<api host>/webhooks/paystack`.
 - For a test BVN check, use the test credential in [Paystack's guide](https://paystack.com/docs/identity-verification/validate-customer/).
 
 **Reloadly: airtime, data, electricity and TV**
@@ -186,11 +188,11 @@ In sandbox mode, a partner without credentials falls back to the built-in fake, 
 **Twilio: SMS sign-in codes**
 
 - Set all four `TWILIO_…` variables. Codes are then random and texted for real, even when `SANDBOX=true`, so the fixed `123456` stops working. Leave them unset to keep it.
-- Register the sender name with Twilio before launch. [Twilio's Nigeria guidelines](https://www.twilio.com/en-us/guidelines/ng/sms) say registration is required and takes about 3 weeks, and that texts from ordinary international numbers fail on MTN, Airtel and 9mobile.
+- Register the sender name with Twilio first, even for testing. [Twilio's Nigeria guidelines](https://www.twilio.com/en-us/guidelines/ng/sms) say registration is required and takes about 3 weeks, and that texts from ordinary international numbers fail on MTN, Airtel and 9mobile.
 - In Twilio, allow SMS to Nigeria under Messaging geographic permissions, and switch off other countries. Ruwa only texts Nigerian numbers.
 - Twilio accepting a text does not mean it arrived. Delivery failures, including numbers on Do Not Disturb, show in the Twilio console's message logs, not in the app.
 
-**Not connected yet:** bank withdrawals (switched off while Paystack is connected). Live mode (`SANDBOX=false`) refuses to start until Paystack, Reloadly and Twilio are all set.
+**Not connected yet:** deposits and withdrawals, which wait on a partner. In sandbox mode they use the fakes; in live mode the app shows them as unavailable. Live mode (`SANDBOX=false`) refuses to start until Paystack, Reloadly and Twilio are all set.
 
 ## Changes from the architecture doc
 
@@ -199,7 +201,7 @@ In sandbox mode, a partner without credentials falls back to the built-in fake, 
 - The Dart API client is written by hand rather than generated from an OpenAPI spec.
 - The device-key plugin (Kotlin/Swift) isn't built yet. The app uses a PIN and secure storage for tokens.
 - `packages/ts` only has `@ruwa/money` so far.
-- Providers sit behind interfaces in `apps/api/src/providers`. Paystack (KYC and deposits), Reloadly (bills) and Twilio (SMS codes) are real; withdrawals are still a sandbox fake.
+- Providers sit behind interfaces in `apps/api/src/providers`. Paystack (KYC), Reloadly (bills) and Twilio (SMS codes) are real; deposits and withdrawals are still sandbox fakes.
 
 ## Colours
 

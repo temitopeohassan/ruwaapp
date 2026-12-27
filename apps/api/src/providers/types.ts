@@ -16,6 +16,8 @@ export interface Bank {
 
 export interface PaymentsProvider {
   name: string;
+  /** Whether this provider can open account numbers that receive deposits. */
+  canReceive: boolean;
   /** Whether this provider can send withdrawals to bank accounts. */
   canPayOut: boolean;
   listBanks(): Promise<Bank[]>;
@@ -94,6 +96,8 @@ export interface KycProvider {
   name: string;
   /** Whether a BVN check also needs a bank account linked to that BVN. */
   requiresBankAccount?: boolean;
+  /** Banks this provider can match a BVN against. Falls back to the payments provider's list. */
+  listBanks?(): Promise<Bank[]>;
   ensureCustomer?(input: { userId: string; firstName: string; lastName: string; phone: string }): Promise<{ customerRef: string }>;
   /** For providers that answer later: has this customer been verified by now? */
   isIdentified?(customerRef: string): Promise<boolean>;

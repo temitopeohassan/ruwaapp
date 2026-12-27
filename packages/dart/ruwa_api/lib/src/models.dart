@@ -65,6 +65,7 @@ class Me {
     this.email,
     this.tag,
     this.bvnStatus,
+    this.bvnReason,
   });
   factory Me.fromJson(Json j) {
     final kyc = j['kyc'] as Json;
@@ -80,6 +81,7 @@ class Me {
       kycTier: kyc['tier'] as int,
       kycLabel: kyc['label'] as String,
       bvnStatus: (checks['bvn'] as Json?)?['status'] as String?,
+      bvnReason: (checks['bvn'] as Json?)?['reason'] as String?,
       limits: Limits.fromJson(j['limits'] as Json),
     );
   }
@@ -93,6 +95,7 @@ class Me {
   final int kycTier;
   final String kycLabel;
   final String? bvnStatus;
+  final String? bvnReason;
   final Limits limits;
 
   String get fullName => '$firstName $lastName';
@@ -101,7 +104,7 @@ class Me {
 }
 
 class AppConfig {
-  AppConfig({required this.features, required this.sandbox, required this.supportEmail, required this.supportPhone, required this.supportHours, required this.howYourMoneyIsHeld});
+  AppConfig({required this.features, required this.sandbox, required this.supportEmail, required this.supportPhone, required this.supportHours, required this.howYourMoneyIsHeld, this.kycNeedsBankAccount = false});
   factory AppConfig.fromJson(Json j) {
     final support = j['support'] as Json;
     return AppConfig(
@@ -111,6 +114,7 @@ class AppConfig {
       supportPhone: support['phone'] as String,
       supportHours: support['hours'] as String,
       howYourMoneyIsHeld: j['howYourMoneyIsHeld'] as String,
+      kycNeedsBankAccount: (j['kyc'] as Json?)?['requiresBankAccount'] as bool? ?? false,
     );
   }
   final Map<String, bool> features;
@@ -119,6 +123,9 @@ class AppConfig {
   final String supportPhone;
   final String supportHours;
   final String howYourMoneyIsHeld;
+
+  /// Whether the BVN check also needs a bank account linked to that BVN.
+  final bool kycNeedsBankAccount;
   bool enabled(String key) => features[key] ?? false;
 }
 

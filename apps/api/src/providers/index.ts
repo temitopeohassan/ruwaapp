@@ -3,12 +3,28 @@ import { Paystack } from './paystack.ts';
 import { ReloadlyBills } from './reloadly.ts';
 import { sandboxProviders } from './sandbox.ts';
 import { TwilioSms } from './twilio.ts';
-import type { Providers } from './types.ts';
+import type { PaymentsProvider, Providers } from './types.ts';
 
 interface Log {
   info: (msg: string) => void;
   warn: (obj: unknown, msg: string) => void;
 }
+
+const notConnected = async (): Promise<never> => {
+  throw new Error('No payments partner is connected');
+};
+
+/** Stands in until a partner for deposits and withdrawals is chosen. Both stay off. */
+export const noPayments: PaymentsProvider = {
+  name: 'none',
+  canReceive: false,
+  canPayOut: false,
+  listBanks: async () => [],
+  resolveAccount: async () => null,
+  createVirtualAccount: notConnected,
+  initiatePayout: notConnected,
+  payoutStatus: notConnected,
+};
 
 /**
  * Picks real providers where credentials are set. In sandbox mode anything
@@ -16,6 +32,7 @@ interface Log {
  */
 export function buildProviders(config: Config, log: Log): Providers {
   const providers = sandboxProviders((msg) => log.info(msg));
+  if (!config.SANDBOX) providers.payments = noPayments;
   const missing: string[] = [];
 
   if (config.PAYSTACK_SECRET_KEY) {
@@ -26,7 +43,7 @@ export function buildProviders(config: Config, log: Log): Providers {
       emailDomain: config.PAYSTACK_CUSTOMER_EMAIL_DOMAIN,
       log,
     });
-    providers.payments = paystack;
+    if (config.PAYSTACK_DEPOSITS) providers.payments = paystack;
     providers.kyc = paystack;
     providers.paystack = paystack;
   } else missing.push('Paystack (PAYSTACK_SECRET_KEY)');

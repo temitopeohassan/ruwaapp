@@ -24,7 +24,10 @@ abstract class RuwaApi {
 
   // Account
   Future<Me> me();
-  Future<KycResult> verifyBvn(String bvn, String dateOfBirth);
+  Future<KycResult> verifyBvn(String bvn, String dateOfBirth, {String? bankCode, String? accountNumber});
+
+  /// Banks to choose from when the BVN check needs a linked account.
+  Future<List<Bank>> kycBanks();
   Future<Wallet> wallet();
 
   // History

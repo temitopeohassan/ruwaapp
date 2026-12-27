@@ -103,6 +103,7 @@ export async function updateProfile(ctx: Ctx, userId: string, input: { email?: s
 
 export async function appConfig(ctx: Ctx, country = ctx.config.COUNTRY) {
   const features = await flagsFor(ctx.db, country);
+  if (!ctx.providers.payments.canReceive) features['funding.bank'] = false;
   if (!ctx.providers.payments.canPayOut) features['withdrawals.bank'] = false;
   return {
     country,
@@ -212,7 +213,7 @@ export async function finishBvnCheck(
     ]);
     if (status === 'verified') {
       await tx.query('update users set kyc_tier = greatest(kyc_tier, 1), updated_at = now() where id = $1', [userId]);
-      await notify(tx, userId, 'BVN verified', 'Your account is now Tier 1. You can add money, send money and pay bills.', 'account');
+      await notify(tx, userId, 'BVN verified', 'Your account is now Tier 1.', 'account');
     } else if (status === 'manual_review') {
       await notify(tx, userId, 'We are checking your details', 'Our team will finish verifying your BVN within one working day.', 'account');
     } else if (extra.actor === 'system') {
@@ -253,7 +254,16 @@ export async function reconcileKyc(ctx: Ctx, olderThanSeconds = 60) {
         ctx.log.error({ err, customerRef: ref }, 'KYC lookup failed');
       }
     }
+    // Still no answer: let the customer try again. A late pass is still honoured.
+    const expired = await ctx.db.query<{ user_id: string }>(
+      `select user_id from kyc_checks where type = 'bvn' and status = 'pending' and created_at < now() - make_interval(mins => $1) limit 50`,
+      [PENDING_KYC_MINUTES],
+    );
+    for (const { user_id: id } of expired.rows) {
+      await finishBvnCheck(ctx, id, 'rejected', { reason: 'We did not get an answer about your BVN. Please try again.', actor: 'system' });
+    }
   }
+  if (!ctx.providers.payments.canReceive) return;
   const missing = await ctx.db.query<UserRow>(
     `select u.* from users u left join virtual_accounts v on v.user_id = u.id
      where u.kyc_tier >= 1 and u.status = 'active' and v.user_id is null order by u.updated_at limit 50`,
@@ -291,12 +301,15 @@ export async function ensureVirtualAccount(ctx: Ctx, user: CustomerUser) {
   const find = () => ctx.db.query('select bank_name, account_number, account_name from virtual_accounts where user_id = $1', [user.id]);
   const existing = await find();
   if (existing.rows[0]) return mapVirtualAccount(existing.rows[0]);
-  const va = await ctx.providers.payments.createVirtualAccount({
+  const { payments, kyc } = ctx.providers;
+  if (!payments.canReceive) return null;
+  const va = await payments.createVirtualAccount({
     userId: user.id,
     firstName: user.first_name,
     lastName: user.last_name,
     phone: user.phone,
-    customerRef: await customerRef(ctx, user),
+    // Only useful when the same partner checked the customer's identity.
+    customerRef: payments.name === kyc.name ? await customerRef(ctx, user) : undefined,
   });
   await ctx.db.query(
     `insert into virtual_accounts (user_id, bank_name, account_number, account_name, provider_ref)
