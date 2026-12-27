@@ -131,8 +131,11 @@ class HttpRuwaApi implements RuwaApi {
   Future<Me> me() async => Me.fromJson(await _send('GET', '/me'));
 
   @override
-  Future<KycResult> verifyBvn(String bvn, String dateOfBirth) async =>
-      KycResult.fromJson(await _send('POST', '/kyc/bvn', body: {'bvn': bvn, 'dateOfBirth': dateOfBirth}));
+  Future<KycResult> verifyBvn(String bvn, String dateOfBirth, {String? bankCode, String? accountNumber}) async => KycResult.fromJson(
+      await _send('POST', '/kyc/bvn', body: {'bvn': bvn, 'dateOfBirth': dateOfBirth, 'bankCode': ?bankCode, 'accountNumber': ?accountNumber}));
+
+  @override
+  Future<List<Bank>> kycBanks() async => [for (final b in await _list('/kyc/banks')) Bank.fromJson(b)];
 
   @override
   Future<Wallet> wallet() async => Wallet.fromJson(await _send('GET', '/wallet'));

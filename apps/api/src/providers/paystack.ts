@@ -1,5 +1,5 @@
 /**
- * Paystack: BVN checks, dedicated account numbers and naira deposits.
+ * Paystack: BVN checks and, when PAYSTACK_DEPOSITS is on, account numbers and deposits.
  * Docs: https://paystack.com/docs
  *
  * BVN checks are asynchronous. Paystack accepts the request and later sends
@@ -48,6 +48,7 @@ export interface PaystackOptions {
 
 export class Paystack implements PaymentsProvider, KycProvider {
   name = 'paystack';
+  canReceive = true;
   canPayOut = false;
   requiresBankAccount = true;
   private banks?: { list: Bank[]; loadedAt: number };

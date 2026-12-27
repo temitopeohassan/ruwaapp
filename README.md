@@ -155,7 +155,8 @@ Pushing a tag like `v0.1.0` also attaches the APK and IPA to a GitHub release.
 
 | `PAYSTACK_SECRET_KEY` | none | `sk_test_…` when `SANDBOX=true`, `sk_live_…` when `false` |
 | `PAYSTACK_WEBHOOK_SECRET` | none | `whsec_…` signing secret. Without it, the older `x-paystack-signature` header is checked |
-| `PAYSTACK_PREFERRED_BANK` | `test-bank` / `wema-bank` | Bank that issues customer account numbers (sandbox / live) |
+| `PAYSTACK_DEPOSITS` | `false` | `true` also uses Paystack for account numbers and deposits |
+| `PAYSTACK_PREFERRED_BANK` | `test-bank` / `wema-bank` | With deposits on: bank that issues customer account numbers (sandbox / live) |
 | `PAYSTACK_CUSTOMER_EMAIL_DOMAIN` | `customers.ruwa.app` | Paystack needs an email per customer; Ruwa sends `<user id>@<domain>`. Use a domain you own |
 | `RELOADLY_CLIENT_ID`, `RELOADLY_CLIENT_SECRET` | none | Sandbox credentials when `SANDBOX=true`, live ones when `false` |
 
@@ -165,12 +166,13 @@ The console reads `NEXT_PUBLIC_API_URL` (default `http://localhost:4000`).
 
 In sandbox mode, a partner without credentials falls back to the built-in fake, so you can connect one at a time. Set the same variables for the API and the worker.
 
-**Paystack: BVN checks, account numbers and deposits**
+**Paystack: BVN checks**
 
-- `POST /v1/kyc/bvn` also needs `bankCode` and `accountNumber` for a bank account linked to the BVN. `GET /v1/config` returns `kyc.requiresBankAccount` so the app knows to ask. Paystack does not check the date of birth.
-- The reply is `pending`. Paystack answers by webhook; the customer then moves to Tier 1, gets an account number and is notified.
-- Deposits are read back from Paystack before the wallet is credited. The customer gets the full amount and Paystack's fee is booked to `NGN:provider_fees`.
-- In the Paystack dashboard, set the webhook URL to `https://<api host>/webhooks/paystack`. Dedicated accounts must be enabled on the business.
+- `POST /v1/kyc/bvn` also needs `bankCode` and `accountNumber` for a bank account linked to the BVN. `GET /v1/config` returns `kyc.requiresBankAccount` so the app knows to ask, and `GET /v1/kyc/banks` lists the banks. Paystack does not check the date of birth.
+- The reply is `pending`. Paystack answers by webhook; the customer then moves to Tier 1 and is notified. Without an answer in 15 minutes they can try again.
+- Paystack's docs describe this check for businesses that use its dedicated account numbers. Confirm with Paystack that your business may use it for BVN checks alone.
+- With `PAYSTACK_DEPOSITS=true`, verified customers also get an account number (dedicated accounts must be enabled on the business). Deposits are read back from Paystack before the wallet is credited. The customer gets the full amount and Paystack's fee is booked to `NGN:provider_fees`.
+- In the Paystack dashboard, set the webhook URL to `https://<api host>/webhooks/paystack`.
 - For a test BVN check, use the test credential in [Paystack's guide](https://paystack.com/docs/identity-verification/validate-customer/).
 
 **Reloadly: airtime, data, electricity and TV**
@@ -181,7 +183,7 @@ In sandbox mode, a partner without credentials falls back to the built-in fake, 
 - Optional: point a Reloadly webhook at `https://<api host>/webhooks/reloadly` to settle sooner. Its contents are not trusted; the result is always read back from Reloadly.
 - Reloadly cannot look up the name on a meter or smartcard, so the app must ask customers to double-check the number.
 
-**Not connected yet:** bank withdrawals (switched off while Paystack is connected) and SMS sign-in codes. Live mode (`SANDBOX=false`) refuses to start until an SMS provider is built.
+**Not connected yet:** deposits and withdrawals, which wait on a partner, and SMS sign-in codes. In sandbox mode deposits and withdrawals use the fakes; in live mode the app shows them as unavailable. Live mode (`SANDBOX=false`) refuses to start until an SMS provider is built.
 
 ## Changes from the architecture doc
 
@@ -190,7 +192,7 @@ In sandbox mode, a partner without credentials falls back to the built-in fake, 
 - The Dart API client is written by hand rather than generated from an OpenAPI spec.
 - The device-key plugin (Kotlin/Swift) isn't built yet. The app uses a PIN and secure storage for tokens.
 - `packages/ts` only has `@ruwa/money` so far.
-- Providers sit behind interfaces in `apps/api/src/providers`. Paystack (KYC and deposits) and Reloadly (bills) are real; withdrawals and SMS are still sandbox fakes.
+- Providers sit behind interfaces in `apps/api/src/providers`. Paystack (KYC) and Reloadly (bills) are real; deposits, withdrawals and SMS are still sandbox fakes.
 
 ## Colours
 

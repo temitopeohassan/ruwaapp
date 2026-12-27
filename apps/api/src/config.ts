@@ -18,8 +18,13 @@ const schema = z.object({
   OTP_DEV_CODE: z.string().default('123456'),
   CORS_ORIGINS: z.string().default('*'),
   COUNTRY: z.string().default('NG'),
-  /** Paystack: BVN checks, account numbers and deposits. Test key in sandbox mode, live key otherwise. */
+  /** Paystack: BVN checks, and optionally account numbers and deposits. Test key in sandbox mode, live key otherwise. */
   PAYSTACK_SECRET_KEY: optional(z.string().regex(/^sk_(test|live)_/, 'must be a Paystack secret key (sk_test_… or sk_live_…)')),
+  /** Paystack is used for BVN checks only unless this is true. */
+  PAYSTACK_DEPOSITS: z
+    .string()
+    .default('false')
+    .transform((v) => v === 'true'),
   PAYSTACK_WEBHOOK_SECRET: optional(z.string().startsWith('whsec_')),
   PAYSTACK_PREFERRED_BANK: optional(z.string()),
   PAYSTACK_CUSTOMER_EMAIL_DOMAIN: z.string().default('customers.ruwa.app'),

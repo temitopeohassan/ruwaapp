@@ -93,6 +93,8 @@ export async function customerRoutes(app: FastifyInstance) {
       .parse(req.body);
     return verifyBvn(ctx, await customerId(req), body);
   });
+  /** Banks a customer can pick when the BVN check needs a linked account. */
+  app.get('/kyc/banks', async () => (ctx.providers.kyc.listBanks ? ctx.providers.kyc.listBanks() : ctx.providers.payments.listBanks()));
   app.get('/wallet', async (req) => wallet(ctx, await customerId(req)));
 
   // ── History ──

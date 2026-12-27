@@ -7,6 +7,7 @@ import { createPool, type Db } from '../src/db/pool.ts';
 import { trialBalance } from '../src/ledger/ledger.ts';
 import { hmacSha512 } from '../src/lib/crypto.ts';
 import { Paystack } from '../src/providers/paystack.ts';
+import { buildProviders, noPayments } from '../src/providers/index.ts';
 import { ReloadlyBills } from '../src/providers/reloadly.ts';
 import { sandboxProviders } from '../src/providers/sandbox.ts';
 import { reconcileKyc } from '../src/services/account.ts';
@@ -220,6 +221,42 @@ describe('Paystack KYC', () => {
     expect((await call('GET', '/v1/me')).body.kyc.tier).toBe(1);
     expect((await call('GET', '/v1/wallet')).body.virtualAccount.accountNumber).toBe('9930000002');
     ({ token, userId } = first);
+  });
+});
+
+describe('Paystack for BVN checks only', () => {
+  it('verifies a customer with deposits and withdrawals off, and expires unanswered checks', async () => {
+    const saved = { token, userId, payments: app.ctx.providers.payments };
+    app.ctx.providers.payments = noPayments;
+    try {
+      const opened = accountsOpened;
+      await signUp('08031119903');
+      const { features } = (await call('GET', '/v1/config')).body;
+      expect([features['funding.bank'], features['withdrawals.bank']]).toEqual([false, false]);
+      expect((await call('GET', '/v1/kyc/banks')).body).toEqual([{ code: '058', name: 'Guaranty Trust Bank' }]);
+
+      await bvn();
+      await db.query(`update kyc_checks set created_at = now() - interval '16 minutes' where user_id = $1`, [userId]);
+      await reconcileKyc(app.ctx, 0);
+      expect((await call('GET', '/v1/me')).body.kyc.checks.bvn).toMatchObject({ status: 'rejected', reason: expect.stringMatching(/try again/) });
+
+      expect((await bvn()).body.status).toBe('pending');
+      expect((await paystackEvent('customeridentification.success', { customer_code: code() })).statusCode).toBe(200);
+      await reconcileKyc(app.ctx, 0);
+      expect((await call('GET', '/v1/me')).body.kyc.tier).toBe(1);
+      expect((await call('GET', '/v1/wallet')).body.virtualAccount).toBeNull();
+      expect(accountsOpened).toBe(opened);
+    } finally {
+      app.ctx.providers.payments = saved.payments;
+      ({ token, userId } = saved);
+    }
+  });
+
+  it('is the default: deposits need PAYSTACK_DEPOSITS', () => {
+    const log = { info: () => undefined, warn: () => undefined };
+    const only = buildProviders(loadConfig({ PAYSTACK_SECRET_KEY: SECRET }), log);
+    expect([only.kyc.name, only.payments.name]).toEqual(['paystack', 'sandbox-payments']);
+    expect(buildProviders(loadConfig({ PAYSTACK_SECRET_KEY: SECRET, PAYSTACK_DEPOSITS: 'true' }), log).payments.name).toBe('paystack');
   });
 });
 

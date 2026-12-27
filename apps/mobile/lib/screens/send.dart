@@ -23,10 +23,12 @@ class _SendScreenState extends ConsumerState<SendScreen> {
   @override
   Widget build(BuildContext context) {
     final wallet = ref.watch(walletProvider).value;
+    final canUseBank = ref.watch(configProvider).value?.enabled('withdrawals.bank') ?? true;
     return Scaffold(
       appBar: AppBar(title: const Text('Send money')),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 24), children: [
-        SegmentedButton<bool>(
+        if (canUseBank)
+          SegmentedButton<bool>(
           segments: const [
             ButtonSegment(value: false, label: Text('Ruwa user'), icon: Icon(Icons.person_rounded)),
             ButtonSegment(value: true, label: Text('Bank account'), icon: Icon(Icons.account_balance_rounded)),
@@ -38,7 +40,7 @@ class _SendScreenState extends ConsumerState<SendScreen> {
         if (wallet != null)
           Text('Available: ${formatMoney(wallet.naira)}', style: context.text.bodySmall?.copyWith(color: context.colors.onSurfaceVariant)),
         const SizedBox(height: 18),
-        toBank ? const _BankForm() : const _RuwaForm(),
+        toBank && canUseBank ? const _BankForm() : const _RuwaForm(),
       ]),
     );
   }
