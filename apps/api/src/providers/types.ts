@@ -1,6 +1,6 @@
 /**
  * Provider interfaces. Real partners (payments, bills, KYC, SMS) plug in here.
- * ./sandbox.ts has fakes; ./paystack.ts and ./reloadly.ts are real; ./index.ts picks.
+ * ./sandbox.ts has fakes; ./paystack.ts, ./reloadly.ts and ./twilio.ts are real; ./index.ts picks.
  *
  * Every payments and bills provider must accept our own reference, reject
  * duplicates of it, and let us look up status by it.
@@ -109,6 +109,9 @@ export interface KycProvider {
 }
 
 export interface SmsProvider {
+  /** Whether codes really reach phones. When false, sandbox mode uses the fixed OTP. */
+  delivers: boolean;
+  /** Throws an AppError the customer can read if the text was not accepted. */
   sendOtp(phone: string, code: string): Promise<void>;
 }
 

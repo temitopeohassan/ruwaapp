@@ -94,7 +94,7 @@ cd apps/mobile && flutter analyze && flutter test
 |---|---|
 | Console | `admin@ruwa.app`, `support@ruwa.app`, `compliance@ruwa.app` or `finance@ruwa.app`, password `ruwa-admin-2026` |
 | App (against the seeded API) | phone `08030000001` to `08030000036`, PIN `2580` |
-| App sign-up | any phone number; the sandbox OTP is `123456` |
+| App sign-up | any phone number; the sandbox OTP is `123456` (unless Twilio is set up) |
 | App offline demo | tap **Explore the demo account**, PIN `2580` |
 
 ### Sandbox test values
@@ -152,12 +152,14 @@ Pushing a tag like `v0.1.0` also attaches the APK and IPA to a GitHub release.
 | `WEBHOOK_SECRET` | dev value | HMAC-SHA512 key for `x-ruwa-signature` |
 | `SANDBOX` | `true` | Must be `false` in production |
 | `CORS_ORIGINS` | `*` | Comma-separated list for the console's origin |
-
 | `PAYSTACK_SECRET_KEY` | none | `sk_test_…` when `SANDBOX=true`, `sk_live_…` when `false` |
 | `PAYSTACK_WEBHOOK_SECRET` | none | `whsec_…` signing secret. Without it, the older `x-paystack-signature` header is checked |
 | `PAYSTACK_PREFERRED_BANK` | `test-bank` / `wema-bank` | Bank that issues customer account numbers (sandbox / live) |
 | `PAYSTACK_CUSTOMER_EMAIL_DOMAIN` | `customers.ruwa.app` | Paystack needs an email per customer; Ruwa sends `<user id>@<domain>`. Use a domain you own |
 | `RELOADLY_CLIENT_ID`, `RELOADLY_CLIENT_SECRET` | none | Sandbox credentials when `SANDBOX=true`, live ones when `false` |
+| `TWILIO_ACCOUNT_SID` | none | `AC…` from the Twilio console |
+| `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` | none | An API key (`SK…`) and its secret, not the account's auth token |
+| `TWILIO_SENDER` | none | Registered sender name such as `Ruwa` (up to 11 characters), a Twilio number (`+…`) or a Messaging Service (`MG…`) |
 
 The console reads `NEXT_PUBLIC_API_URL` (default `http://localhost:4000`).
 
@@ -181,7 +183,14 @@ In sandbox mode, a partner without credentials falls back to the built-in fake, 
 - Optional: point a Reloadly webhook at `https://<api host>/webhooks/reloadly` to settle sooner. Its contents are not trusted; the result is always read back from Reloadly.
 - Reloadly cannot look up the name on a meter or smartcard, so the app must ask customers to double-check the number.
 
-**Not connected yet:** bank withdrawals (switched off while Paystack is connected) and SMS sign-in codes. Live mode (`SANDBOX=false`) refuses to start until an SMS provider is built.
+**Twilio: SMS sign-in codes**
+
+- Set all four `TWILIO_…` variables. Codes are then random and texted for real, even when `SANDBOX=true`, so the fixed `123456` stops working. Leave them unset to keep it.
+- Register the sender name with Twilio before launch. [Twilio's Nigeria guidelines](https://www.twilio.com/en-us/guidelines/ng/sms) say registration is required and takes about 3 weeks, and that texts from ordinary international numbers fail on MTN, Airtel and 9mobile.
+- In Twilio, allow SMS to Nigeria under Messaging geographic permissions, and switch off other countries. Ruwa only texts Nigerian numbers.
+- Twilio accepting a text does not mean it arrived. Delivery failures, including numbers on Do Not Disturb, show in the Twilio console's message logs, not in the app.
+
+**Not connected yet:** bank withdrawals (switched off while Paystack is connected). Live mode (`SANDBOX=false`) refuses to start until Paystack, Reloadly and Twilio are all set.
 
 ## Changes from the architecture doc
 
@@ -190,7 +199,7 @@ In sandbox mode, a partner without credentials falls back to the built-in fake, 
 - The Dart API client is written by hand rather than generated from an OpenAPI spec.
 - The device-key plugin (Kotlin/Swift) isn't built yet. The app uses a PIN and secure storage for tokens.
 - `packages/ts` only has `@ruwa/money` so far.
-- Providers sit behind interfaces in `apps/api/src/providers`. Paystack (KYC and deposits) and Reloadly (bills) are real; withdrawals and SMS are still sandbox fakes.
+- Providers sit behind interfaces in `apps/api/src/providers`. Paystack (KYC and deposits), Reloadly (bills) and Twilio (SMS codes) are real; withdrawals are still a sandbox fake.
 
 ## Colours
 

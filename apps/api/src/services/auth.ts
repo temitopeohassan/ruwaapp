@@ -3,6 +3,7 @@ import { walletAccountId } from '../ledger/ledger.ts';
 import { hashSecret, randomDigits, randomToken, sha256, verifySecret } from '../lib/crypto.ts';
 import { AppError, badRequest, conflict, unauthorized } from '../lib/errors.ts';
 import { normalizePhone } from '../lib/phone.ts';
+import { SmsNotSent } from '../providers/twilio.ts';
 import { audit, notify, type Ctx } from './context.ts';
 
 export type OtpPurpose = 'signup' | 'login' | 'reset_pin';
@@ -28,14 +29,24 @@ export async function requestOtp(ctx: Ctx, rawPhone: string, purpose: OtpPurpose
   );
   if (Number(recent.rows[0]!.n) >= 5) throw new AppError(429, 'TOO_MANY_CODES', 'Too many codes requested. Try again in 10 minutes.');
 
-  const code = ctx.config.SANDBOX ? ctx.config.OTP_DEV_CODE : randomDigits(6);
-  await ctx.db.query('insert into otp_codes (phone, code_hash, purpose, expires_at) values ($1,$2,$3,$4)', [
+  // The fixed code is only for the fake SMS sender. Real texts always carry a random one.
+  const code = ctx.config.SANDBOX && !ctx.providers.sms.delivers ? ctx.config.OTP_DEV_CODE : randomDigits(6);
+  const { rows } = await ctx.db.query<{ id: string }>('insert into otp_codes (phone, code_hash, purpose, expires_at) values ($1,$2,$3,$4) returning id', [
     phone,
     sha256(`${phone}:${code}`),
     purpose,
     new Date(Date.now() + OTP_TTL_MS),
   ]);
-  await ctx.providers.sms.sendOtp(phone, code);
+  try {
+    await ctx.providers.sms.sendOtp(phone, code);
+  } catch (err) {
+    // Retire the unsent code so an earlier one still works. The row stays, so
+    // failed attempts still count towards the limit above.
+    if (!(err instanceof SmsNotSent) || err.definite) {
+      await ctx.db.query('update otp_codes set consumed_at = now() where id = $1', [rows[0]!.id]);
+    }
+    throw err;
+  }
   return { phone, expiresInSeconds: OTP_TTL_MS / 1000 };
 }
 
