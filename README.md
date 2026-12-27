@@ -16,6 +16,7 @@ More screenshots: [`screenshots/app`](screenshots/app) (the phone app) and [`scr
 apps/
   mobile/        Flutter app (Riverpod, go_router) for Android and iOS
   console/       Next.js staff console
+  website/       React + Vite landing page
   api/           Fastify API, reconciliation worker, payment webhooks (PostgreSQL)
 packages/
   dart/
@@ -26,7 +27,7 @@ packages/
     money/       @ruwa/money: kobo maths shared by the API and console
 screenshots/     App and console screenshots
 .github/workflows/
-  ci.yml         API tests against Postgres, console build, Dart analyze and tests
+  ci.yml         API tests against Postgres, console and website builds, Dart analyze and tests
   android.yml    Builds the release APK
   ios.yml        Builds an unsigned IPA for sideloading
 ```
@@ -66,6 +67,12 @@ The API runs on http://localhost:4000. In another terminal, start the console on
 
 ```bash
 pnpm --filter @ruwa/console dev
+```
+
+The landing page needs no API. It opens on http://localhost:5173:
+
+```bash
+pnpm --filter @ruwa/website dev
 ```
 
 Run the phone app against your local API (on an Android emulator use `http://10.0.2.2:4000`):
