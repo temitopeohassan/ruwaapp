@@ -1,10 +1,12 @@
 /**
  * Provider interfaces. Real partners (payments, bills, KYC, SMS) plug in here.
- * The MVP ships sandbox implementations in ./sandbox.ts.
+ * ./sandbox.ts has fakes; ./paystack.ts and ./reloadly.ts are real; ./index.ts picks.
  *
  * Every payments and bills provider must accept our own reference, reject
  * duplicates of it, and let us look up status by it.
  */
+import type { Paystack } from './paystack.ts';
+
 export type ProviderStatus = 'pending' | 'successful' | 'failed';
 
 export interface Bank {
@@ -14,8 +16,17 @@ export interface Bank {
 
 export interface PaymentsProvider {
   name: string;
+  /** Whether this provider can send withdrawals to bank accounts. */
+  canPayOut: boolean;
   listBanks(): Promise<Bank[]>;
-  createVirtualAccount(input: { userId: string; firstName: string; lastName: string }): Promise<{
+  createVirtualAccount(input: {
+    userId: string;
+    firstName: string;
+    lastName: string;
+    phone: string;
+    /** The user's customer record at the KYC provider, if there is one. */
+    customerRef?: string;
+  }): Promise<{
     bankName: string;
     accountNumber: string;
     accountName: string;
@@ -67,18 +78,34 @@ export interface BillsProvider {
     productId?: string;
     customerId: string;
     amount: bigint;
-  }): Promise<{ status: ProviderStatus; providerRef: string; token?: string; reason?: string }>;
-  paymentStatus(reference: string): Promise<{ status: ProviderStatus; token?: string; reason?: string }>;
+  }): Promise<BillResult & { providerRef: string }>;
+  paymentStatus(reference: string, billerId?: string): Promise<BillResult & { /** The provider has no record of this reference. */ notFound?: boolean }>;
+}
+
+export interface BillResult {
+  status: ProviderStatus;
+  token?: string;
+  reason?: string;
+  /** What the provider charged Ruwa, in kobo. Falls back to the biller's commission rate. */
+  cost?: bigint;
 }
 
 export interface KycProvider {
   name: string;
+  /** Whether a BVN check also needs a bank account linked to that BVN. */
+  requiresBankAccount?: boolean;
+  ensureCustomer?(input: { userId: string; firstName: string; lastName: string; phone: string }): Promise<{ customerRef: string }>;
+  /** For providers that answer later: has this customer been verified by now? */
+  isIdentified?(customerRef: string): Promise<boolean>;
   verifyBvn(input: {
     bvn: string;
     firstName: string;
     lastName: string;
     dateOfBirth: string;
-  }): Promise<{ result: 'match' | 'mismatch' | 'review'; providerRef: string; reason?: string }>;
+    customerRef?: string;
+    bankCode?: string;
+    accountNumber?: string;
+  }): Promise<{ result: 'match' | 'mismatch' | 'review' | 'pending'; providerRef: string; reason?: string }>;
 }
 
 export interface SmsProvider {
@@ -90,4 +117,6 @@ export interface Providers {
   bills: BillsProvider;
   kyc: KycProvider;
   sms: SmsProvider;
+  /** Set when Paystack is connected; its webhook route uses it. */
+  paystack?: Paystack;
 }

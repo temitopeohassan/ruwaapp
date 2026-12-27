@@ -88,7 +88,9 @@ export async function customerRoutes(app: FastifyInstance) {
     return updateProfile(ctx, await customerId(req), body);
   });
   app.post('/kyc/bvn', async (req) => {
-    const body = z.object({ bvn: z.string(), dateOfBirth: z.string() }).parse(req.body);
+    const body = z
+      .object({ bvn: z.string(), dateOfBirth: z.string(), bankCode: z.string().optional(), accountNumber: z.string().regex(/^\d{10}$/, 'must be 10 digits').optional() })
+      .parse(req.body);
     return verifyBvn(ctx, await customerId(req), body);
   });
   app.get('/wallet', async (req) => wallet(ctx, await customerId(req)));

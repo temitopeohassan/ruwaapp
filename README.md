@@ -153,7 +153,35 @@ Pushing a tag like `v0.1.0` also attaches the APK and IPA to a GitHub release.
 | `SANDBOX` | `true` | Must be `false` in production |
 | `CORS_ORIGINS` | `*` | Comma-separated list for the console's origin |
 
+| `PAYSTACK_SECRET_KEY` | none | `sk_test_…` when `SANDBOX=true`, `sk_live_…` when `false` |
+| `PAYSTACK_WEBHOOK_SECRET` | none | `whsec_…` signing secret. Without it, the older `x-paystack-signature` header is checked |
+| `PAYSTACK_PREFERRED_BANK` | `test-bank` / `wema-bank` | Bank that issues customer account numbers (sandbox / live) |
+| `PAYSTACK_CUSTOMER_EMAIL_DOMAIN` | `customers.ruwa.app` | Paystack needs an email per customer; Ruwa sends `<user id>@<domain>`. Use a domain you own |
+| `RELOADLY_CLIENT_ID`, `RELOADLY_CLIENT_SECRET` | none | Sandbox credentials when `SANDBOX=true`, live ones when `false` |
+
 The console reads `NEXT_PUBLIC_API_URL` (default `http://localhost:4000`).
+
+## Payment partners
+
+In sandbox mode, a partner without credentials falls back to the built-in fake, so you can connect one at a time. Set the same variables for the API and the worker.
+
+**Paystack: BVN checks, account numbers and deposits**
+
+- `POST /v1/kyc/bvn` also needs `bankCode` and `accountNumber` for a bank account linked to the BVN. `GET /v1/config` returns `kyc.requiresBankAccount` so the app knows to ask. Paystack does not check the date of birth.
+- The reply is `pending`. Paystack answers by webhook; the customer then moves to Tier 1, gets an account number and is notified.
+- Deposits are read back from Paystack before the wallet is credited. The customer gets the full amount and Paystack's fee is booked to `NGN:provider_fees`.
+- In the Paystack dashboard, set the webhook URL to `https://<api host>/webhooks/paystack`. Dedicated accounts must be enabled on the business.
+- For a test BVN check, use the test credential in [Paystack's guide](https://paystack.com/docs/identity-verification/validate-customer/).
+
+**Reloadly: airtime, data, electricity and TV**
+
+- The Reloadly wallet must be in naira and topped up in advance. Any other currency is refused, because bills are priced and settled in naira.
+- Billers and plans come from Reloadly and are cached for an hour.
+- A payment with an unknown outcome stays pending with the money held. The worker looks it up by our reference, and refunds it only if Reloadly reports a failure or has no record of it after 24 hours.
+- Optional: point a Reloadly webhook at `https://<api host>/webhooks/reloadly` to settle sooner. Its contents are not trusted; the result is always read back from Reloadly.
+- Reloadly cannot look up the name on a meter or smartcard, so the app must ask customers to double-check the number.
+
+**Not connected yet:** bank withdrawals (switched off while Paystack is connected) and SMS sign-in codes. Live mode (`SANDBOX=false`) refuses to start until an SMS provider is built.
 
 ## Changes from the architecture doc
 
@@ -162,7 +190,7 @@ The console reads `NEXT_PUBLIC_API_URL` (default `http://localhost:4000`).
 - The Dart API client is written by hand rather than generated from an OpenAPI spec.
 - The device-key plugin (Kotlin/Swift) isn't built yet. The app uses a PIN and secure storage for tokens.
 - `packages/ts` only has `@ruwa/money` so far.
-- Providers (bank partner, bills aggregator, KYC, SMS) are sandbox implementations behind interfaces in `apps/api/src/providers`. Real ones are added there.
+- Providers sit behind interfaces in `apps/api/src/providers`. Paystack (KYC and deposits) and Reloadly (bills) are real; withdrawals and SMS are still sandbox fakes.
 
 ## Colours
 

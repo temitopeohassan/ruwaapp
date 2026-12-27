@@ -6,7 +6,7 @@ import { ZodError } from 'zod';
 import type { Config } from './config.ts';
 import { createPool, type Db } from './db/pool.ts';
 import { AppError } from './lib/errors.ts';
-import { sandboxProviders } from './providers/sandbox.ts';
+import { buildProviders } from './providers/index.ts';
 import type { Providers } from './providers/types.ts';
 import { consoleRoutes } from './routes/console.ts';
 import { customerRoutes } from './routes/customer.ts';
@@ -32,8 +32,7 @@ export async function buildApp(opts: BuildOptions): Promise<FastifyInstance> {
     trustProxy: true,
   });
   const db = opts.db ?? createPool(opts.config.DATABASE_URL);
-  const providers = opts.providers ?? sandboxProviders((msg) => app.log.info(msg));
-  if (!opts.config.SANDBOX && !opts.providers) throw new Error('Live mode needs real providers');
+  const providers = opts.providers ?? buildProviders(opts.config, app.log);
 
   app.decorate('ctx', { db, config: opts.config, providers, log: app.log });
 

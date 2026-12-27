@@ -157,6 +157,7 @@ const BILLERS: Biller[] = [
 
 export class SandboxPayments implements PaymentsProvider {
   name = 'sandbox-payments';
+  canPayOut = true;
   private payouts = new Map<string, { status: 'pending' | 'successful' | 'failed'; polls: number }>();
 
   async listBanks() {
