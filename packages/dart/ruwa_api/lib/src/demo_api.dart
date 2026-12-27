@@ -257,7 +257,10 @@ class DemoRuwaApi implements RuwaApi {
   VirtualAccount get _va => VirtualAccount(bankName: 'Ruwa Partner MFB', accountNumber: '9012738845', accountName: 'Ruwa / ${_user.firstName} ${_user.lastName}');
 
   @override
-  Future<KycResult> verifyBvn(String bvn, String dateOfBirth) async {
+  Future<List<Bank>> kycBanks() => banks();
+
+  @override
+  Future<KycResult> verifyBvn(String bvn, String dateOfBirth, {String? bankCode, String? accountNumber}) async {
     await _wait();
     _requireAuth();
     if (!RegExp(r'^\d{11}$').hasMatch(bvn)) _fail(400, 'INVALID_BVN', 'A BVN is 11 digits');

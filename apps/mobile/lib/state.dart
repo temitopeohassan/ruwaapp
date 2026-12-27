@@ -113,6 +113,7 @@ final ticketProvider = FutureProvider.family<Ticket, String>((ref, id) => ref.wa
 final txnProvider = FutureProvider.family<Txn, String>((ref, id) => ref.watch(apiProvider).transaction(id));
 final billersProvider = FutureProvider.family<List<Biller>, String>((ref, category) => ref.watch(apiProvider).billers(category: category));
 final banksProvider = FutureProvider<List<Bank>>((ref) => ref.watch(apiProvider).banks());
+final kycBanksProvider = FutureProvider<List<Bank>>((ref) => ref.watch(apiProvider).kycBanks());
 final beneficiariesProvider = FutureProvider<List<Beneficiary>>((ref) => ref.watch(apiProvider).beneficiaries());
 
 /// Call after anything that moves money.

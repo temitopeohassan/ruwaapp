@@ -88,9 +88,13 @@ export async function customerRoutes(app: FastifyInstance) {
     return updateProfile(ctx, await customerId(req), body);
   });
   app.post('/kyc/bvn', async (req) => {
-    const body = z.object({ bvn: z.string(), dateOfBirth: z.string() }).parse(req.body);
+    const body = z
+      .object({ bvn: z.string(), dateOfBirth: z.string(), bankCode: z.string().optional(), accountNumber: z.string().regex(/^\d{10}$/, 'must be 10 digits').optional() })
+      .parse(req.body);
     return verifyBvn(ctx, await customerId(req), body);
   });
+  /** Banks a customer can pick when the BVN check needs a linked account. */
+  app.get('/kyc/banks', async () => (ctx.providers.kyc.listBanks ? ctx.providers.kyc.listBanks() : ctx.providers.payments.listBanks()));
   app.get('/wallet', async (req) => wallet(ctx, await customerId(req)));
 
   // ── History ──

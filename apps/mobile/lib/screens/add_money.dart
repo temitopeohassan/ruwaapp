@@ -40,6 +40,20 @@ class _AddMoneyScreenState extends ConsumerState<AddMoneyScreen> {
         onRetry: () => ref.invalidate(walletProvider),
         builder: (w) {
           final va = w.virtualAccount;
+          if (!(config?.enabled('funding.bank') ?? true)) {
+            return const EmptyState(
+              icon: Icons.schedule_rounded,
+              title: 'Adding money is not available yet',
+              message: 'We’ll let you know as soon as you can add money to your wallet.',
+            );
+          }
+          if (va == null && (ref.watch(meProvider).value?.isVerified ?? false)) {
+            return const EmptyState(
+              icon: Icons.hourglass_top_rounded,
+              title: 'Setting up your account number',
+              message: 'You’re verified. Your account number will show here in a few minutes.',
+            );
+          }
           if (va == null) {
             return EmptyState(
               icon: Icons.verified_user_rounded,

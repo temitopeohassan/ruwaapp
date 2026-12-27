@@ -6,13 +6,14 @@ import pino from 'pino';
 import { loadConfig } from './config.ts';
 import { createPool } from './db/pool.ts';
 import { trialBalance } from './ledger/ledger.ts';
-import { sandboxProviders } from './providers/sandbox.ts';
+import { buildProviders } from './providers/index.ts';
+import { reconcileKyc } from './services/account.ts';
 import { reconcilePending } from './services/money.ts';
 
 const config = loadConfig();
 const log = pino({ level: 'info' });
 const db = createPool(config.DATABASE_URL);
-const ctx = { db, config, providers: sandboxProviders((m) => log.info(m)), log };
+const ctx = { db, config, providers: buildProviders(config, log), log };
 
 let stopping = false;
 process.on('SIGTERM', () => (stopping = true));
@@ -23,6 +24,7 @@ while (!stopping) {
   try {
     const r = await reconcilePending(ctx);
     if (r.checked) log.info(r, 'reconciled pending transactions');
+    if (tick % 30 === 0) await reconcileKyc(ctx);
     if (tick++ % 60 === 0) {
       const tb = await trialBalance(db);
       if (!tb.balanced || tb.driftedAccounts.length) log.error({ tb }, 'LEDGER OUT OF BALANCE');

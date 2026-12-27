@@ -70,19 +70,25 @@ async function requireFeature(ctx: Ctx, key: string) {
 
 // ───────────────────────── Deposits ─────────────────────────
 
-/** Credits a wallet for money received into its dedicated account. Idempotent on providerRef. */
+/**
+ * Credits a wallet for money received into its dedicated account. Idempotent on
+ * providerRef. The customer gets the full amount; a provider `fee` is Ruwa's cost.
+ */
 export async function creditDeposit(
   ctx: Ctx,
-  input: { accountNumber: string; amount: bigint; providerRef: string; senderName?: string; senderBank?: string; at?: Date },
+  input: { accountNumber: string; amount: bigint; fee?: bigint; providerRef: string; senderName?: string; senderBank?: string; at?: Date },
 ) {
   if (input.amount <= 0n) throw badRequest('INVALID_AMOUNT', 'Amount must be positive');
+  const fee = input.fee ?? 0n;
+  if (fee < 0n || fee >= input.amount) throw badRequest('INVALID_FEE', 'The fee must be less than the amount');
   return withTx(ctx.db, async (tx) => {
     const va = await tx.query<{ user_id: string }>('select user_id from virtual_accounts where account_number = $1', [
       input.accountNumber,
     ]);
     if (!va.rows[0]) throw notFound('Account number');
     const userId = va.rows[0].user_id;
-    const dup = await tx.query<TxRow>(`select * from transactions where provider_ref = $1 and type = 'deposit'`, [input.providerRef]);
+    const findExisting = () => tx.query<TxRow>(`select * from transactions where provider_ref = $1 and type = 'deposit'`, [input.providerRef]);
+    const dup = await findExisting();
     if (dup.rows[0]) return { transaction: mapTx(dup.rows[0]), duplicate: true };
 
     const wallet = await walletAccountId(tx, userId);
@@ -93,10 +99,13 @@ export async function creditDeposit(
       currency: 'NGN',
       createdAt: input.at,
       postings: [
-        { account: 'NGN:settlement_bank', amount: input.amount },
+        { account: 'NGN:settlement_bank', amount: input.amount - fee },
+        ...(fee > 0n ? [{ account: 'NGN:provider_fees', amount: fee }] : []),
         { account: wallet, amount: -input.amount },
       ],
     });
+    // Another delivery of the same deposit committed while this one waited.
+    if (!entry.created) return { transaction: mapTx((await findExisting()).rows[0]!), duplicate: true };
     const { rows } = await tx.query<TxRow>(
       `insert into transactions (user_id, type, status, amount, reference, provider, provider_ref, narration, counterparty, journal_entry_id, created_at, updated_at)
        values ($1,'deposit','successful',$2,$3,$4,$5,$6,$7,$8, coalesce($9, now()), coalesce($9, now())) returning *`,
@@ -130,6 +139,7 @@ export async function withdraw(
   input: { bankCode: string; accountNumber: string; amount: bigint; narration?: string; pin: string; saveBeneficiary?: boolean },
 ) {
   await requireFeature(ctx, 'withdrawals.bank');
+  if (!ctx.providers.payments.canPayOut) throw new AppError(403, 'FEATURE_DISABLED', 'Withdrawals are not available right now');
   if (input.amount < MIN_AMOUNT) throw badRequest('AMOUNT_TOO_SMALL', `The minimum is ${formatMinor(MIN_AMOUNT)}`);
   await checkPin(ctx, userId, input.pin);
   const banks = await ctx.providers.payments.listBanks();
@@ -272,6 +282,9 @@ export async function listBillers(ctx: Ctx, category?: string) {
 }
 
 export async function validateBillCustomer(ctx: Ctx, billerId: string, customerId: string) {
+  const biller = (await ctx.providers.bills.listBillers()).find((b) => b.id === billerId);
+  if (!biller) throw notFound('Biller');
+  if (!biller.requiresValidation) throw badRequest('VALIDATION_UNAVAILABLE', 'This biller cannot confirm the name. Check the number carefully.');
   const result = await ctx.providers.bills.validateCustomer(billerId, customerId);
   if (!result) throw badRequest('CUSTOMER_NOT_FOUND', 'We could not find that number with this biller');
   return result;
@@ -333,7 +346,7 @@ export async function payBill(
 
   try {
     const result = await ctx.providers.bills.pay({ reference: pending.reference, billerId: biller.id, productId: product?.id, customerId, amount });
-    return mapTx(await settle(ctx, pending.reference, result.status, { providerRef: result.providerRef, reason: result.reason, token: result.token }));
+    return mapTx(await settle(ctx, pending.reference, result.status, { providerRef: result.providerRef, reason: result.reason, token: result.token, cost: result.cost }));
   } catch (err) {
     ctx.log.warn({ err, reference: pending.reference }, 'bill payment failed to reach provider; left pending');
     return mapTx(pending);
@@ -350,7 +363,7 @@ export async function settle(
   ctx: Ctx,
   reference: string,
   status: ProviderStatus,
-  extra: { providerRef?: string; reason?: string; token?: string } = {},
+  extra: { providerRef?: string; reason?: string; token?: string; cost?: bigint } = {},
 ): Promise<TxRow> {
   return withTx(ctx.db, async (tx) => {
     const { rows } = await tx.query<TxRow>('select * from transactions where reference = $1 for update', [reference]);
@@ -366,7 +379,7 @@ export async function settle(
   });
 }
 
-async function completeTxn(tx: Tx, txn: TxRow, extra: { providerRef?: string; token?: string }) {
+async function completeTxn(tx: Tx, txn: TxRow, extra: { providerRef?: string; token?: string; cost?: bigint }) {
   const amount = BigInt(txn.amount);
   if (txn.type === 'withdrawal') {
     await postEntry(tx, {
@@ -381,7 +394,8 @@ async function completeTxn(tx: Tx, txn: TxRow, extra: { providerRef?: string; to
     });
     await notify(tx, txn.user_id, 'Withdrawal sent', `${formatMinor(amount)} is on its way to ${(txn.counterparty.name as string) ?? 'your bank'}.`);
   } else if (txn.type === 'bill_payment') {
-    const commission = feeFromBps(amount, Number(txn.metadata.commissionBps ?? 0));
+    const cost = extra.cost ?? amount - feeFromBps(amount, Number(txn.metadata.commissionBps ?? 0));
+    const margin = amount - cost; // negative when the provider's fee is more than its discount
     await postEntry(tx, {
       kind: 'bill_payment.settled',
       description: `Bill ${txn.reference} settled`,
@@ -389,8 +403,8 @@ async function completeTxn(tx: Tx, txn: TxRow, extra: { providerRef?: string; to
       currency: 'NGN',
       postings: [
         { account: 'NGN:bills_clearing', amount },
-        { account: 'NGN:settlement_bank', amount: -(amount - commission) },
-        ...(commission > 0n ? [{ account: 'NGN:bill_commission', amount: -commission }] : []),
+        { account: 'NGN:settlement_bank', amount: -cost },
+        ...(margin !== 0n ? [{ account: margin > 0n ? 'NGN:bill_commission' : 'NGN:provider_fees', amount: -margin }] : []),
       ],
     });
     await notify(tx, txn.user_id, 'Payment successful', `${txn.narration} · ${formatMinor(amount)}${extra.token ? ` · Token ${extra.token}` : ''}`);
@@ -436,6 +450,36 @@ export async function getTransaction(ctx: Ctx, userId: string, id: string) {
   return mapTx(rows[0]);
 }
 
+/** After this long, a payment the provider has no record of is treated as never sent. */
+const NOT_FOUND_REFUND_MS = 24 * 60 * 60 * 1000;
+
+/** Asks the partner about one pending transaction and settles it if there is a final answer. */
+async function checkPending(ctx: Ctx, txn: TxRow): Promise<boolean> {
+  const partner = txn.type === 'withdrawal' ? ctx.providers.payments : ctx.providers.bills;
+  // Only the partner that took the payment can say what happened to it.
+  if (txn.provider !== partner.name) {
+    ctx.log.warn({ reference: txn.reference, provider: txn.provider }, 'pending transaction belongs to a provider that is not connected');
+    return false;
+  }
+  const result =
+    txn.type === 'withdrawal'
+      ? await ctx.providers.payments.payoutStatus(txn.reference)
+      : await ctx.providers.bills.paymentStatus(txn.reference, txn.counterparty.billerId as string | undefined);
+  if ('notFound' in result && result.notFound && Date.now() - txn.created_at.getTime() > NOT_FOUND_REFUND_MS) {
+    await settle(ctx, txn.reference, 'failed', { reason: 'The payment did not reach the biller' });
+    return true;
+  }
+  if (result.status === 'pending') return false;
+  await settle(ctx, txn.reference, result.status, result);
+  return true;
+}
+
+/** Re-checks one bill payment with the provider, e.g. after an unsigned webhook hint. */
+export async function refreshBill(ctx: Ctx, reference: string) {
+  const { rows } = await ctx.db.query<TxRow>(`select * from transactions where reference = $1 and type = 'bill_payment' and status = 'pending'`, [reference]);
+  return rows[0] ? checkPending(ctx, rows[0]) : false;
+}
+
 /** Polls partners for anything still pending. Run by the worker. */
 export async function reconcilePending(ctx: Ctx, olderThanSeconds = 30) {
   const { rows } = await ctx.db.query<TxRow>(
@@ -445,14 +489,7 @@ export async function reconcilePending(ctx: Ctx, olderThanSeconds = 30) {
   let settled = 0;
   for (const txn of rows) {
     try {
-      const result =
-        txn.type === 'withdrawal'
-          ? await ctx.providers.payments.payoutStatus(txn.reference)
-          : await ctx.providers.bills.paymentStatus(txn.reference);
-      if (result.status !== 'pending') {
-        await settle(ctx, txn.reference, result.status, { reason: result.reason, token: 'token' in result ? (result.token as string | undefined) : undefined });
-        settled++;
-      }
+      if (await checkPending(ctx, txn)) settled++;
     } catch (err) {
       ctx.log.error({ err, reference: txn.reference }, 'reconciliation lookup failed');
     }
