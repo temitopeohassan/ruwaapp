@@ -58,6 +58,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @ruwa/console build
 
+  website:
+    name: Landing page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @ruwa/website build
+
   dart:
     name: Flutter app and Dart packages
     runs-on: ubuntu-latest
