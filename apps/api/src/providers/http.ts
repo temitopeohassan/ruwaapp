@@ -14,6 +14,8 @@ export class ProviderError extends Error {
     public readonly httpStatus: number | null,
     public readonly definite: boolean,
     message: string,
+    /** The provider's own error code, if it sent one. */
+    public readonly code?: number | string,
   ) {
     super(`${provider}: ${message}`);
   }
@@ -27,6 +29,8 @@ export interface JsonRequest {
   headers?: Record<string, string>;
   query?: Record<string, string | number | boolean>;
   body?: unknown;
+  /** Sent form-encoded, for providers that do not take JSON. Use instead of `body`. */
+  form?: Record<string, string>;
   timeoutMs?: number;
 }
 
@@ -41,7 +45,8 @@ export async function requestJson(fetchFn: FetchFn, provider: string, url: strin
     res = await fetchFn(target, {
       method: opts.method ?? 'GET',
       headers: { accept: 'application/json', ...(opts.body ? { 'content-type': 'application/json' } : {}), ...opts.headers },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      // fetch sets the content type for URLSearchParams itself.
+      body: opts.form ? new URLSearchParams(opts.form) : opts.body ? JSON.stringify(opts.body) : undefined,
       signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000),
     });
     text = await res.text();
@@ -57,9 +62,9 @@ export async function requestJson(fetchFn: FetchFn, provider: string, url: strin
     // Handled below: a success we cannot read is an unknown outcome.
   }
   if (!res.ok) {
-    const message = (json as { message?: unknown } | null)?.message;
+    const { message, code } = (json ?? {}) as { message?: unknown; code?: unknown };
     const definite = res.status >= 400 && res.status < 500 && res.status !== 408;
-    throw new ProviderError(provider, res.status, definite, `${where} returned ${res.status}${typeof message === 'string' ? `: ${message}` : ''}`);
+    throw new ProviderError(provider, res.status, definite, `${where} returned ${res.status}${typeof message === 'string' ? `: ${message}` : ''}`, typeof code === 'number' || typeof code === 'string' ? code : undefined);
   }
   if (json === null) throw new ProviderError(provider, res.status, false, `${where} returned an unreadable body`);
   return json;

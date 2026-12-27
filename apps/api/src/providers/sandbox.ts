@@ -250,6 +250,7 @@ export class SandboxKyc implements KycProvider {
 }
 
 export class LogSms implements SmsProvider {
+  delivers = false;
   constructor(private log: (msg: string) => void = () => undefined) {}
   async sendOtp(phone: string, code: string) {
     this.log(`[sandbox sms] OTP for ${phone}: ${code}`);

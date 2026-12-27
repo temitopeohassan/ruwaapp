@@ -2,6 +2,7 @@ import type { Config } from '../config.ts';
 import { Paystack } from './paystack.ts';
 import { ReloadlyBills } from './reloadly.ts';
 import { sandboxProviders } from './sandbox.ts';
+import { TwilioSms } from './twilio.ts';
 import type { PaymentsProvider, Providers } from './types.ts';
 
 interface Log {
@@ -56,8 +57,17 @@ export function buildProviders(config: Config, log: Log): Providers {
     });
   } else missing.push('Reloadly (RELOADLY_CLIENT_ID and RELOADLY_CLIENT_SECRET)');
 
-  if (!config.SANDBOX) {
-    missing.push('an SMS provider for sign-in codes (none is built yet)');
+  if (config.TWILIO_ACCOUNT_SID && config.TWILIO_API_KEY_SID && config.TWILIO_API_KEY_SECRET && config.TWILIO_SENDER) {
+    providers.sms = new TwilioSms({
+      accountSid: config.TWILIO_ACCOUNT_SID,
+      apiKeySid: config.TWILIO_API_KEY_SID,
+      apiKeySecret: config.TWILIO_API_KEY_SECRET,
+      sender: config.TWILIO_SENDER,
+      log,
+    });
+  } else missing.push('Twilio for SMS codes (TWILIO_ACCOUNT_SID, TWILIO_API_KEY_SID, TWILIO_API_KEY_SECRET and TWILIO_SENDER)');
+
+  if (!config.SANDBOX && missing.length) {
     throw new Error(`Live mode needs real providers. Missing: ${missing.join('; ')}`);
   }
   return providers;
